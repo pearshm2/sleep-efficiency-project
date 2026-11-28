@@ -129,8 +129,8 @@ def run_tests(df):
 
 
 # ---------- Machine learning ----------
-def make_models():
-    imp = lambda: SimpleImputer(strategy="median")  # fitted on training folds only, inside the pipeline
+def make_models(add_indicator=False):
+    imp = lambda: SimpleImputer(strategy="median", add_indicator=add_indicator)  # fitted on training folds only, inside the pipeline
     return {
         "Linear Regression": make_pipeline(imp(), StandardScaler(), LinearRegression()),
         "Ridge": make_pipeline(imp(), StandardScaler(), RidgeCV(alphas=np.logspace(-2, 3, 20))),
@@ -172,11 +172,13 @@ def sensitivity(df):
     """Does the missing-value or outlier decision change model performance? (default hyperparameters)"""
     out_rows = iqr_flags(df, OUTLIER_COLS).any(axis=1)
     scenarios = {"Median-imputed, all rows": df, "Complete cases only": df.dropna(subset=PRIMARY),
-                 "Imputed, IQR-outlier rows removed": df[~out_rows]}
+                 "Imputed, IQR-outlier rows removed": df[~out_rows],
+                 "Median-imputed + missing indicators": df}
     rows = []
     for scen, d in scenarios.items():
         for name in ["Linear Regression", "Random Forest"]:
-            cv = cross_validate(make_models()[name], d[PRIMARY], d[TARGET], cv=CV, scoring=SCORING[0])
+            models = make_models(add_indicator="indicators" in scen)  # option (c): add 0/1 "was missing" columns
+            cv = cross_validate(models[name], d[PRIMARY], d[TARGET], cv=CV, scoring=SCORING[0])
             rows.append({"scenario": scen, "rows": len(d), "model": name, "CV RMSE": -cv["test_score"].mean()})
     return pd.DataFrame(rows)
 
