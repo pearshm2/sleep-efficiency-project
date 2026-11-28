@@ -229,7 +229,33 @@ st.dataframe(c.rename(columns={"pearson_r": "Pearson r", "pearson_p": "Pearson p
 st.markdown(
     f"**Interpretation.** Alcohol has a clear negative association with sleep efficiency (Spearman rho = {c.loc[1, 'spearman_rho']:.2f}, adjusted p {pfmt(c.loc[1, 'spearman_p_holm'])}); we reject H0. "
     f"For caffeine (adjusted p = {c.loc[0, 'spearman_p_holm']:.2f}) and age (adjusted p = {c.loc[2, 'spearman_p_holm']:.2f}) we fail to reject H0: no reliable linear or monotonic association in this sample. "
-    "For age this does not mean age is irrelevant: the pattern is non-linear, with low efficiency among the youngest participants, which a correlation coefficient cannot capture.")
+    "For age this does not mean age is irrelevant: the pattern is non-linear, with low efficiency among the youngest participants, which a correlation coefficient cannot capture. "
+    "These tests look at one variable at a time, so section 4.4 repeats the question with a regression that holds the other variables fixed.")
+
+st.subheader("4.4 Multiple linear regression (all lifestyle features together)")
+rg = T["regression"]
+rt = rg["table"].set_index("predictor")
+sig = rt[rt["p (FDR)"] < 0.05].index.tolist()
+st.markdown(
+    "- **H0 (for each predictor):** its coefficient is 0 once the other six predictors are held fixed. **H1:** it is not 0.\n"
+    "- **Why this test:** the correlations above test one variable at a time, so they can be distorted by the others (for example, smokers also differ in "
+    "alcohol use and exercise). Ordinary least squares adjusts for all seven predictors at once. Because the label is skewed and the residuals are not normal, "
+    "heteroscedasticity-robust (HC3) standard errors are used, a Huber robust regression is shown as a check, and p-values are adjusted across the seven "
+    "coefficients with the Benjamini-Hochberg false discovery rate (FDR). Only participants with all seven predictors are used, "
+    f"so n = {rg['n']}, not 452.")
+st.dataframe(rg["table"].rename(columns={"coef": "coefficient"}).round(4), hide_index=True)
+st.markdown(
+    f"**Result:** R² = {rg['r2']:.2f} (adjusted {rg['adj_r2']:.2f}). Shapiro-Wilk on the residuals p {pfmt(rg['shapiro_p'])}, so residual normality is violated, which is why robust "
+    f"standard errors are reported. The largest variance inflation factor is {rt['VIF'].max():.2f}, so multicollinearity is not a problem. "
+    f"Predictors significant after FDR adjustment (q < 0.05): {', '.join(sig)}.\n\n"
+    f"**Interpretation.** Holding the other variables fixed, each extra ounce of alcohol is associated with {abs(rt.loc['Alcohol consumption', 'coef']):.3f} lower sleep efficiency "
+    f"(standardized beta {rt.loc['Alcohol consumption', 'standardized beta']:.2f}), smoking with {abs(rt.loc['Smoker', 'coef']):.3f} lower, and each extra weekly exercise "
+    f"session with {rt.loc['Exercise frequency', 'coef']:.3f} higher; we reject H0 for all three. Age also has a small positive coefficient "
+    f"({rt.loc['Age', 'coef']:.4f} per year, FDR p = {rt.loc['Age', 'p (FDR)']:.3f}), even though its correlation in 4.3 was not significant: once smoking, alcohol and exercise are "
+    f"accounted for, older participants sleep slightly more efficiently. Caffeine (FDR p = {rt.loc['Caffeine consumption', 'p (FDR)']:.2f}), bedtime hour "
+    f"(FDR p = {rt.loc['Bedtime hour', 'p (FDR)']:.2f}) and gender (FDR p = {rt.loc['Male', 'p (FDR)']:.2f}) are not significant, so we fail to reject H0 for them. "
+    "The Huber regression gives very similar effects, so the conclusions do not depend on outliers. A straight-line model cannot capture the low efficiency of the "
+    f"youngest participants (only {n_young} are under 18), and only {100 * rg['r2']:.0f}% of the variance is explained, so these are associations within this sample, not causal effects.")
 
 # ---------- 5. Machine learning ----------
 st.header("5. Machine learning and model evaluation")

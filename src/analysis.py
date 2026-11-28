@@ -125,7 +125,47 @@ def run_tests(df):
     c = pd.DataFrame(rows)
     c["pearson_p_holm"], c["spearman_p_holm"] = holm(c["pearson_p"]), holm(c["spearman_p"])
     out["corr"] = c
+    out["regression"] = regression(df)
     return out
+
+
+def regression(df):
+    """Multiple linear regression (OLS) of sleep efficiency on the lifestyle features, on complete rows.
+    Reports heteroscedasticity-robust (HC3) standard errors, Benjamini-Hochberg FDR across coefficients, VIF and a Huber check."""
+    d = df.dropna(subset=PRIMARY)
+    X, y = d[PRIMARY].to_numpy(float), d[TARGET].to_numpy(float)
+    Xc = np.column_stack([np.ones(len(X)), X])
+    n, k = Xc.shape
+    inv = np.linalg.inv(Xc.T @ Xc)
+    beta = inv @ Xc.T @ y
+    resid = y - Xc @ beta
+    h = np.einsum("ij,jk,ik->i", Xc, inv, Xc)  # leverage
+    meat = Xc.T @ (Xc * ((resid / (1 - h)) ** 2)[:, None])  # HC3 sandwich covariance
+    se = np.sqrt(np.diag(inv @ meat @ inv))
+    t = beta / se
+    p = 2 * stats.t.sf(np.abs(t), n - k)
+    crit = stats.t.ppf(0.975, n - k)
+    # FDR (Benjamini-Hochberg) across the seven predictors
+    pv = p[1:]
+    order = np.argsort(pv)
+    adj = np.minimum.accumulate((pv[order] * len(pv) / np.arange(1, len(pv) + 1))[::-1])[::-1]
+    fdr = np.empty(len(pv))
+    fdr[order] = np.minimum(adj, 1)
+    r2 = 1 - (resid ** 2).sum() / ((y - y.mean()) ** 2).sum()
+    vif = []
+    for j in range(X.shape[1]):
+        o = np.delete(X, j, axis=1)
+        oc = np.column_stack([np.ones(len(o)), o])
+        fit = oc @ np.linalg.lstsq(oc, X[:, j], rcond=None)[0]
+        vif.append(1 / (((X[:, j] - fit) ** 2).sum() / ((X[:, j] - X[:, j].mean()) ** 2).sum()))
+    from sklearn.linear_model import HuberRegressor
+    hub = HuberRegressor(max_iter=1000).fit(StandardScaler().fit_transform(X), y)
+    table = pd.DataFrame({
+        "predictor": PRIMARY, "coef": beta[1:], "robust SE": se[1:], "t": t[1:], "p": pv,
+        "p (FDR)": fdr, "95% CI low": beta[1:] - crit * se[1:], "95% CI high": beta[1:] + crit * se[1:],
+        "standardized beta": beta[1:] * X.std(axis=0, ddof=1) / y.std(ddof=1), "VIF": vif,
+        "OLS effect per 1 SD": beta[1:] * X.std(axis=0), "Huber effect per 1 SD": hub.coef_})
+    return dict(n=n, r2=r2, adj_r2=1 - (1 - r2) * (n - 1) / (n - k), shapiro_p=stats.shapiro(resid).pvalue, table=table)
 
 
 # ---------- Machine learning ----------
