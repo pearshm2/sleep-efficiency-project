@@ -90,7 +90,7 @@ st.dataframe(pd.DataFrame([
     ("Age", "integer", "Age in years"),
     ("Gender", "categorical", "Male or Female"),
     ("Bedtime / Wakeup time", "timestamp", "Time the participant went to bed / woke up"),
-    ("Sleep duration", "numeric", "Hours slept"),
+    ("Sleep duration", "numeric", "Sleep duration in hours (the Kaggle description calls it time slept; in this data it equals Wakeup time minus Bedtime in all 452 rows)"),
     ("Sleep efficiency", "numeric", "Proportion of time in bed spent asleep (label)"),
     ("REM / Deep / Light sleep percentage", "integer", "Share of sleep spent in each stage (always sums to 100)"),
     ("Awakenings", "count", "Number of awakenings"),
@@ -130,8 +130,8 @@ st.markdown(
     "- **Bedtime hour:** Bedtime timestamps were converted to an hour of the day, with after-midnight times continuing past 24 "
     "(1:00 am = 25), so late bedtimes are not split across the 0/24 boundary.\n"
     "- **Encoding:** Gender and Smoking status became 0/1 columns (`Male`, `Smoker`).\n"
-    "- **Dropped:** `ID` (identifier). **Wake-up time** is left out of the models because, together with bedtime, it fixes the time in bed, "
-    "which is part of the efficiency calculation. **Light sleep %** is left out of the secondary model because REM + Deep + Light = 100 "
+    "- **Dropped:** `ID` (identifier). **Wake-up time** is left out of the models because, together with bedtime, it fixes the time in bed "
+    "(in this data, Sleep duration equals Wakeup time minus Bedtime for every row), which is part of the efficiency calculation. **Light sleep %** is left out of the secondary model because REM + Deep + Light = 100 "
     "for every participant, which would make the predictors perfectly collinear.\n"
     "- **Two feature sets:** the **primary** set uses only lifestyle, demographic and timing variables. The **secondary** set adds "
     "same-night measurements (Sleep duration, REM %, Deep %, Awakenings), which are measured on the same night as the outcome and so "
@@ -383,6 +383,7 @@ st.markdown(
     "- **Circular predictors.** Same-night measures make prediction much easier (R² near 0.87) only because they are components of the outcome.\n"
     "- **Limitations.** Only 452 participants (91 in the test set); observational data, so associations are not causal; caffeine and alcohol cover only the 24 hours before bedtime "
     "on one night, so they reflect that night's intake rather than habits; few participants under 18 or exercising five times a week; the dataset description does not say how "
-    "subjects were recruited or whether the records are real or simulated; imputation involves judgment (though the sensitivity check shows little effect).\n"
+    "subjects were recruited or whether the records are real or simulated; Sleep duration equals the gap between bedtime and wake-up in every row, so it measures time in bed rather than time actually asleep; "
+    "imputation involves judgment (though the sensitivity check shows little effect).\n"
     "- **Next steps.** Repeat the analysis on a larger dataset with repeated nights per person, and test interactions such as alcohol x smoking.")
 st.caption(f"Data: [Kaggle Sleep Efficiency]({KAGGLE}). Code and reproduction steps: {REPO_URL}")
