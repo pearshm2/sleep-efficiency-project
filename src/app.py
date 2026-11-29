@@ -19,6 +19,7 @@ LOG = A.ROOT / "report" / "ai_log.json"
 P, S = "Primary (lifestyle)", "Secondary (+ same-night)"
 
 st.set_page_config(page_title="Sleep Efficiency Report", layout="wide")
+st.markdown('<style>[data-testid="stImage"] {break-inside: avoid; page-break-inside: avoid;}</style>', unsafe_allow_html=True)
 
 
 @st.cache_resource(show_spinner="Running the full analysis (about a minute the first time)...")
@@ -40,6 +41,17 @@ def pfmt(p):
 def figure(name, caption, interpretation):
     st.image(str(A.FIG / name), caption=caption)
     st.markdown(f"**Interpretation.** {interpretation}")
+
+
+P_COLS = ["Pearson p", "Spearman p", "Pearson p (Holm)", "Spearman p (Holm)", "adjusted p", "p", "p (FDR)"]
+
+
+def fmt_p(t):
+    """Display-only: p-values below 0.0001 as "<0.0001", others with 4 decimals."""
+    t = t.copy()
+    for col in [c for c in P_COLS if c in t.columns]:
+        t[col] = t[col].map(lambda v: "" if pd.isna(v) else "<0.0001" if v < 0.0001 else f"{v:.4f}")
+    return t
 
 
 # Numbers reused in the text below
@@ -85,7 +97,7 @@ st.markdown(
     "actually spent asleep (a continuous value between 0.50 and 0.99), so this is a regression problem. The Kaggle description calls the participants \"test subjects\" but does not say "
     "how they were recruited or whether the records are real or simulated, so results are treated as associations within this sample, not causal effects. "
     "Caffeine and alcohol are recorded for the 24 hours before bedtime, so they describe that night's intake rather than long-term habits.")
-st.dataframe(pd.DataFrame([
+st.table(pd.DataFrame([
     ("ID", "identifier", "Participant ID (dropped before analysis)"),
     ("Age", "integer", "Age in years"),
     ("Gender", "categorical", "Male or Female"),
@@ -99,13 +111,13 @@ st.dataframe(pd.DataFrame([
     ("Smoking status", "categorical", "Yes or No"),
     ("Exercise frequency", "count", "Exercise sessions per week"),
 ], columns=["Column", "Type", "Description"]), hide_index=True)
-st.markdown("**First rows of the raw data**")
-st.dataframe(raw.head(8))
+st.markdown("**First 5 rows of the raw data (transposed)**")
+st.table(raw.head(5).round(3).T.astype(str))
 
 # ---------- 2. Cleaning and preprocessing ----------
 st.header("2. Data cleaning and preprocessing")
 st.subheader("2.1 Missing values")
-st.dataframe(R["missing"])
+st.dataframe(R["missing"], width="stretch")
 figure("fig1_missing.png", "Figure 1. Missing values by column.",
        f"Four columns have missing values, at most {R['missing']['percent'].max()}% each, but {n_missing_rows} rows "
        f"({100 * n_missing_rows / len(raw):.1f}%) have at least one gap. All gaps are in lifestyle or count variables; "
@@ -117,7 +129,7 @@ st.markdown(
     "training folds only, so no information leaks from the test set. For descriptive statistics and hypothesis tests, each analysis "
     "uses every row that has values for the variables involved, and the sample size is reported with each result.")
 st.markdown("**Sensitivity check:** model error (repeated 5-fold CV RMSE, primary features, default hyperparameters) under each choice.")
-st.dataframe(R["sensitivity"].round(4), hide_index=True)
+st.dataframe(R["sensitivity"].round(4), hide_index=True, width="stretch")
 st.markdown(
     f"**Interpretation.** Imputing versus using only complete cases changes RMSE by about 0.001 for both models "
     f"(linear {sens.loc['Median-imputed, all rows', 'Linear Regression']:.4f} vs {sens.loc['Complete cases only', 'Linear Regression']:.4f}), "
@@ -138,7 +150,7 @@ st.markdown(
     "risk circular prediction. They are reported separately to show how much they add.")
 
 st.subheader("2.3 Outliers and anomalies")
-st.dataframe(R["outliers"].round(2))
+st.dataframe(R["outliers"].round(2), width="stretch")
 figure("fig3_outliers.png", "Figure 2. Boxplots of the numeric variables (flagged points in orange).",
        "Only two variables have points beyond the 1.5 x IQR whiskers: caffeine (four participants at 200 mg, where most are at 100 mg or "
        "less) and sleep duration (extreme but plausible values of 5 and 10 hours). The other variables are bounded counts "
@@ -153,12 +165,12 @@ st.markdown(
 st.header("3. Exploratory data analysis")
 st.subheader("3.1 Descriptive statistics")
 st.dataframe(df[["Age", "Sleep duration", TARGET, "Awakenings", "Caffeine consumption", "Alcohol consumption",
-                 "Exercise frequency", "Bedtime hour"]].describe().T.round(3))
+                 "Exercise frequency", "Bedtime hour"]].describe().T.round(3), width="stretch")
 st.subheader("3.2 Group-by summaries of sleep efficiency")
-cols = st.columns(3)
+cols = st.columns(2)
 for i, (name, table) in enumerate(g.items()):
-    cols[i % 3].markdown(f"**By {name}**")
-    cols[i % 3].dataframe(table)
+    cols[i % 2].markdown(f"**By {name}**")
+    cols[i % 2].table(table.round(3).rename(index=lambda v: int(v) if isinstance(v, float) and v.is_integer() else v))
 st.markdown(
     f"**Interpretation.** Mean efficiency is {g['Smoking status'].loc['Yes', 'mean']:.3f} for smokers and {g['Smoking status'].loc['No', 'mean']:.3f} for non-smokers, "
     f"and {g['Gender'].loc['Female', 'mean']:.3f} vs {g['Gender'].loc['Male', 'mean']:.3f} for women and men (almost no gender difference). "
@@ -195,7 +207,7 @@ st.markdown(
     "- **Why this test:** the label is continuous and the two groups are independent. Welch's version does not assume equal variances, which matters "
     "because smokers' efficiency is far more spread out. Because the label is skewed, a Mann-Whitney U test is reported as a robustness check.")
 st.dataframe(pd.DataFrame({"group": ["Smoker", "Non-smoker"], "n": [w["n_smoker"], w["n_non"]],
-                           "mean efficiency": [w["mean_smoker"], w["mean_non"]]}).round(3), hide_index=True)
+                           "mean efficiency": [w["mean_smoker"], w["mean_non"]]}).round(3), hide_index=True, width="stretch")
 st.markdown(
     f"**Result:** t({w['df']:.1f}) = {w['t']:.2f}, p {pfmt(w['p'])}; difference in means (smoker - non-smoker) = {w['mean_smoker'] - w['mean_non']:.3f}, 95% CI "
     f"[{w['ci'][0]:.3f}, {w['ci'][1]:.3f}]; Cohen's d = {w['d']:.2f}; Mann-Whitney p {pfmt(w['mw_p'])}.\n\n"
@@ -211,7 +223,7 @@ st.markdown(
     f"**Result (n = {a['n']}, 6 levels):** F(5, {a['n'] - a['k']}) = {a['F']:.2f}, p {pfmt(a['p'])}; eta² = {a['eta2']:.3f}. "
     f"Levene's test for equal variances p {pfmt(a['levene_p'])} and Shapiro-Wilk on residuals p {pfmt(a['shapiro_p'])}, so both assumptions are violated. "
     f"Kruskal-Wallis p {pfmt(a['kruskal_p'])}. Tukey post-hoc comparisons with p < 0.05:")
-st.dataframe(a["tukey"].rename(columns={"pair": "exercise levels", "mean_diff": "mean difference", "p": "adjusted p"}), hide_index=True)
+st.table(fmt_p(a["tukey"].rename(columns={"pair": "exercise levels", "mean_diff": "mean difference", "p": "adjusted p"})).style.hide(axis="index").format(precision=4))
 st.markdown(
     "**Interpretation.** We reject H0, and the rank-based test agrees, so the conclusion does not rest on the violated assumptions. Exercise explains about "
     f"{100 * a['eta2']:.0f}% of the variance in efficiency. The significant pairs show that people who never exercise sleep less efficiently than people who exercise "
@@ -224,8 +236,8 @@ st.markdown(
     "- **H0 (for each variable):** the population correlation with sleep efficiency is 0. **H1:** it is not 0.\n"
     "- **Why these tests:** Pearson measures linear association; Spearman measures monotonic association and tolerates the skewed label and the discrete "
     "alcohol and caffeine values. p-values are Holm-adjusted across the three variables to control the chance of false positives.")
-st.dataframe(c.rename(columns={"pearson_r": "Pearson r", "pearson_p": "Pearson p", "spearman_rho": "Spearman rho", "spearman_p": "Spearman p",
-                               "pearson_p_holm": "Pearson p (Holm)", "spearman_p_holm": "Spearman p (Holm)"}).round(4), hide_index=True)
+st.table(fmt_p(c.rename(columns={"pearson_r": "Pearson r", "pearson_p": "Pearson p", "spearman_rho": "Spearman rho", "spearman_p": "Spearman p",
+                                 "pearson_p_holm": "Pearson p (Holm)", "spearman_p_holm": "Spearman p (Holm)"})).round(4).style.hide(axis="index").format(precision=4))
 st.markdown(
     f"**Interpretation.** Alcohol has a clear negative association with sleep efficiency (Spearman rho = {c.loc[1, 'spearman_rho']:.2f}, adjusted p {pfmt(c.loc[1, 'spearman_p_holm'])}); we reject H0. "
     f"For caffeine (adjusted p = {c.loc[0, 'spearman_p_holm']:.2f}) and age (adjusted p = {c.loc[2, 'spearman_p_holm']:.2f}) we fail to reject H0: no reliable linear or monotonic association in this sample. "
@@ -243,7 +255,7 @@ st.markdown(
     "heteroscedasticity-robust (HC3) standard errors are used, a Huber robust regression is shown as a check, and p-values are adjusted across the seven "
     "coefficients with the Benjamini-Hochberg false discovery rate (FDR). Only participants with all seven predictors are used, "
     f"so n = {rg['n']}, not 452.")
-st.dataframe(rg["table"].rename(columns={"coef": "coefficient"}).round(4), hide_index=True)
+st.table(fmt_p(rg["table"].rename(columns={"coef": "coefficient"})).round(4), hide_index=True)
 st.markdown(
     f"**Result:** R² = {rg['r2']:.2f} (adjusted {rg['adj_r2']:.2f}). Shapiro-Wilk on the residuals p {pfmt(rg['shapiro_p'])}, so residual normality is violated, which is why robust "
     f"standard errors are reported. The largest variance inflation factor is {rt['VIF'].max():.2f}, so multicollinearity is not a problem. "
@@ -265,7 +277,7 @@ st.markdown(
     "(with Ridge as a check on multicollinearity). The **advanced** models are Random Forest and Gradient Boosting (scikit-learn's implementation, used instead of "
     "XGBoost/LightGBM to keep the install light), each tuned with a small 5-fold grid search on the training set. Every model is scored with repeated 5-fold cross-validation "
     "(3 repeats) on the training set and once on the held-out test set. Metrics: RMSE, MAE and R². The best model in each feature set is chosen by CV RMSE, never by test results.")
-st.dataframe(R["models"].round(3), hide_index=True)
+st.dataframe(R["models"].round(3), hide_index=True, width="stretch")
 figure("fig7_models.png", "Figure 7. Model error (RMSE, lower is better) by model and feature set.",
        f"With lifestyle features only, Random Forest and Gradient Boosting beat the linear baseline: test RMSE falls from {lin_p['Test RMSE']:.3f} to {adv_p['Test RMSE']:.3f} "
        f"({100 * (1 - adv_p['Test RMSE'] / lin_p['Test RMSE']):.0f}% lower) and test R² rises from {lin_p['Test R2']:.2f} to {bp['Test R2']:.2f}. The same ordering appears in cross-validation "
