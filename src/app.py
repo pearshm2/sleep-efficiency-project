@@ -13,7 +13,7 @@ import analysis as A
 import llm
 
 AUTHOR = "Halie Pearson"  # edit before exporting the PDF
-REPO_URL = "https://github.com/<your-username>/<your-repo>"  # edit before exporting the PDF
+REPO_URL = "https://github.com/pearshm2/sleep-efficiency-project"  # edit before exporting the PDF
 KAGGLE = "https://www.kaggle.com/datasets/equilibriumm/sleep-efficiency"
 LOG = A.ROOT / "report" / "ai_log.json"
 P, S = "Primary (lifestyle)", "Secondary (+ same-night)"
